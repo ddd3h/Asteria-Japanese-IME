@@ -15,6 +15,9 @@ on:
         description: '公開する組み立て(実行の番号)。空なら、pkg を作るだけで公開しない'
         type: string
         default: ''
+  # fork での試し運転だけ。PR には入れない。
+  push:
+    branches: [try/macos-pkg]
 
 permissions:
   contents: read
