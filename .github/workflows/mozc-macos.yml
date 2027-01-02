@@ -18,7 +18,7 @@ on:
         default: ''
   # fork での試し運転だけ。PR には入れない。
   push:
-    branches: [try/macos-pkg]
+    branches: [try/macos-qt-cache]
 
 permissions:
   contents: read
