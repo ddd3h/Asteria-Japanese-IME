@@ -5,7 +5,8 @@
 #   2. その pkg を確かめた後、実行の番号を from_run に書いて動かす: 作り直さずに、同じ pkg を公開する。
 # 公開は、いつも Pre-release で、Latest にはしない。Windows 版のダウンロードのリンクが Latest を指しているため。タグは mac- で始める。
 #
-# AI のモデルや Bazel の結果は保存しない。Actions の保存は全部で 10 GB までで、Windows 版の組み立ての保存を押し出すため。
+# 保存して使い回すのは、Qt だけ(約 28 分かかり、大きさは 100 MB もない)。AI のモデルや Bazel の結果は保存しない。
+# Actions の保存は全部で 10 GB までで、Windows 版の組み立ての保存を押し出すため。
 name: Mozc (macOS)
 
 on:
@@ -73,9 +74,29 @@ jobs:
         with:
           name: mac-models
           path: target/kotori
-      - name: Mozc の作業ツリーを作る
+      - name: Mozc を取得して、パッチを当てる
+        id: tree
+        shell: bash  # パイプの途中の失敗でも止める
         run: |
-          mozc/tools/mac/setup_mozc_tree.sh "$RUNNER_TEMP/mz"
+          mozc/tools/mac/setup_mozc_tree.sh --patches-only "$RUNNER_TEMP/mz"
+          # Qt の中身を決めるもの: Qt の版と作り方、コンパイラー。どれかが変われば、作り直す。
+          key="$( (cat "$RUNNER_TEMP"/mz/src/build_tools/{build_qt,update_deps}.py mozc/tools/mac/setup_mozc_tree.sh && xcodebuild -version) | shasum -a 256 | cut -d' ' -f1)"
+          echo "qt-key=mozc-qt-macOS-arm64-$key" >> "$GITHUB_OUTPUT"
+      - id: qt
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/mz/src/third_party/qt
+          key: ${{ steps.tree.outputs.qt-key }}
+      - name: Mozc の作業ツリーを作る
+        run: mozc/tools/mac/setup_mozc_tree.sh "$RUNNER_TEMP/mz"
+      # 後の試験が落ちても、次は Qt を作り直さずに済むように、ここで保存する。
+      - if: steps.qt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/mz/src/third_party/qt
+          key: ${{ steps.tree.outputs.qt-key }}
+      - name: 使い終わったものを消す
+        run: |
           # モデルは作業ツリーに写したので、元は要らない。実行機の空きは 14 GB しか約束されていない。
           rm -rf target/kotori "$RUNNER_TEMP/mz/src/third_party_cache"
           df -h "$RUNNER_TEMP"
